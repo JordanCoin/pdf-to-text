@@ -1,11 +1,10 @@
 // Engine bridge. Historically this loaded a WASM build; the plugin now ships
-// the native `pdf-extract` binary (installed by install.sh / the
-// SessionStart hook) and shells out to it. Interfaces are unchanged so the
-// tools above do not care.
+// the native `pdf-extract` binary (installed by install.sh on demand).
 import { execFile } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
@@ -39,19 +38,28 @@ export function engineDir(): string {
   return process.env["PDF_TO_TEXT_HOME"] ?? resolve(homedir(), ".pdf-to-text");
 }
 
-export function enginePath(): string {
-  const p = resolve(engineDir(), "bin", "pdf-to-text");
-  if (!existsSync(p)) {
-    throw new Error(
-      `pdf-to-text engine not found at ${p}.\n` +
-        "Install it: curl -fsSL https://jordancoin.github.io/pdf-to-text/install.sh | bash -s -- --engine-only",
-    );
-  }
-  return p;
+function enginePath(): string {
+  return resolve(engineDir(), "bin", "pdf-to-text");
+}
+
+// Install on first use only when the engine is missing and share any
+// concurrent setup request. Tool discovery doesn't need the native engine.
+let setup: Promise<void> | undefined;
+async function ensureEngine(): Promise<void> {
+  if (setup) return setup;
+  if (existsSync(enginePath())) return;
+  const installer = fileURLToPath(new URL("../../../hooks/install-engine.sh", import.meta.url));
+  setup = run("bash", [installer], { timeout: 120_000 }).then(() => {
+    if (!existsSync(enginePath())) throw new Error("Setup did not produce the native engine.");
+  }).catch(() => {
+    throw new Error("Could not install the native PDF to Text engine. Run install.sh --engine-only from the plugin directory or check network access.");
+  }).finally(() => { setup = undefined; });
+  return setup;
 }
 
 /** Write bytes to a temp file, run the engine with `flag`, return stdout. */
 export async function runEngine(pdfBytes: Uint8Array, flag?: string): Promise<string> {
+  await ensureEngine();
   const dir = mkdtempSync(join(tmpdir(), "pdf-to-text-"));
   const file = join(dir, "input.pdf");
   try {

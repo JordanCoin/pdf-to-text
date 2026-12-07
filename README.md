@@ -18,7 +18,7 @@ Claude Code can additionally install the full plugin, which adds MCP tools:
 /plugin install pdf-to-text@JordanCoin/pdf-to-text
 ```
 
-The plugin's SessionStart hook installs the same native engine on first use. No build step.
+The plugin needs Node.js, npm, and Bash. The first MCP start prepares the server; the first extraction installs the native engine locally if needed. Neither step requires a manual build.
 
 ## What you get
 
@@ -50,9 +50,9 @@ Use the extract_pdf tool on /path/to/document.pdf with format structured
 
 ## How it works
 
-The extraction engine uses a 7-level fallback cascade to recover text from PDFs with broken Unicode mappings — the ones where Chrome's copy-paste gives you gibberish. Everything runs locally via WebAssembly. Your PDFs never leave your machine.
+The extraction engine uses a 7-level fallback cascade to recover text from PDFs with broken Unicode mappings — the ones where Chrome's copy-paste gives you gibberish. The plugin extracts locally with the native engine. It does not upload PDFs.
 
-The same engine powers the [PDF to Text Chrome extension](https://jordancoin.github.io/pdf-to-text/). Install both for full coverage: the extension fixes copy-paste in the browser, this plugin gives agents the same capability.
+The same engine powers the [PDF to Text Chrome extension](https://jordancoin.github.io/pdf-to-text/). The Chrome extension supplies local OCR for scanned documents. The plugin reads text layers and flags unreadable pages; for scans, open the document in Chrome and use **Copy for AI**.
 
 ## Output formats
 
@@ -66,7 +66,7 @@ The plugin checks for new versions automatically. When an update is available, C
 
 ## Privacy
 
-All extraction happens locally. No PDF data is sent to any server. The only network request is checking for engine updates from GitHub Releases.
+All extraction happens locally. No PDF data is sent to any server. Initial setup downloads locked npm dependencies and the native engine. A PDF URL you provide is fetched from its original host.
 
 ## License
 
