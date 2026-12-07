@@ -65,6 +65,15 @@ export async function execute(args: ExtractArgs): Promise<{ content: Array<{ typ
   }
 
   const result = await extractChars(pdfBytes);
+  if (result.total_chars === 0) {
+    throw new Error("No readable text layer. If this PDF is scanned, open it in the PDF to Text Chrome extension and use Copy for AI for local OCR.");
+  }
+  const imageOnlyPages = result.pages.filter((p) => p.verdict === "image_only").map((p) => p.page);
+  const garbledPages = result.pages.filter((p) => p.verdict === "garbled").map((p) => p.page);
+  const warnings = [
+    imageOnlyPages.length ? `No readable text layer on page(s) ${imageOnlyPages.join(", ")}. Use Chrome’s Copy for AI if those pages are scans.` : "",
+    garbledPages.length ? `Check the extracted text on page(s) ${garbledPages.join(", ")} against the source.` : "",
+  ].filter(Boolean).map((warning) => `> ${warning}\n\n`).join("");
   const formats = await toAllFormats(result, source, pdfBytes);
 
   const stats = {
@@ -72,6 +81,8 @@ export async function execute(args: ExtractArgs): Promise<{ content: Array<{ typ
     chars: result.total_chars,
     resolved: result.total_resolved,
     unresolved: result.total_unresolved,
+    image_only_pages: imageOnlyPages,
+    garbled_pages: garbledPages,
     rescued_pct:
       result.total_chars > 0
         ? ((result.total_resolved / result.total_chars) * 100).toFixed(1) + "%"
@@ -81,7 +92,7 @@ export async function execute(args: ExtractArgs): Promise<{ content: Array<{ typ
   if (format === "all") {
     return {
       content: [
-        { type: "text", text: `## Stats\n\`\`\`json\n${JSON.stringify(stats, null, 2)}\n\`\`\`\n\n## Structured\n\n${formats.structured}` },
+        { type: "text", text: `${warnings}## Stats\n\`\`\`json\n${JSON.stringify(stats, null, 2)}\n\`\`\`\n\n## Structured\n\n${formats.structured}` },
       ],
     };
   }
@@ -90,7 +101,7 @@ export async function execute(args: ExtractArgs): Promise<{ content: Array<{ typ
 
   return {
     content: [
-      { type: "text", text: `<!-- stats: ${JSON.stringify(stats)} -->\n\n${text}` },
+      { type: "text", text: `<!-- stats: ${JSON.stringify(stats)} -->\n\n${warnings}${text}` },
     ],
   };
 }
